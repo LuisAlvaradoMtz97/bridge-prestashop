@@ -37,6 +37,7 @@ use BridgePrestashop\Enum\TipoPruebas;
 use BridgePrestashop\Handler\CustomerEventHandler;
 use BridgePrestashop\Handler\CustomerMessageEventHandler;
 use BridgePrestashop\Handler\OrderEventHandler;
+use BridgePrestashop\Handler\OrderReturnEventHandler;
 use BridgePrestashop\HttpClient\WebhookSender;
 
 class BridgePrestashop extends Module
@@ -71,6 +72,8 @@ class BridgePrestashop extends Module
             && $this->registerHook('actionCartSave')
             && $this->registerHook('actionCustomerAccountAdd')
             && $this->registerHook('actionObjectCustomerMessageAddAfter')
+            && $this->registerHook('actionOrderReturn')
+            && $this->registerHook('actionObjectOrderReturnAddAfter')
             && ModuleConfig::installDefaults();
     }
 
@@ -106,6 +109,14 @@ class BridgePrestashop extends Module
 
         if (Tools::isSubmit('submitBridgePrestashopTestNewClientMessage')) {
             $output .= $this->processTestWebhook(TipoPruebas::MENSAJE_CLIENTE);
+        }
+
+        if (Tools::isSubmit('submitBridgePrestashopTestOrderCancelled')) {
+            $output .= $this->processTestWebhook(TipoPruebas::PEDIDO_CANCELADO);
+        }
+
+        if (Tools::isSubmit('submitBridgePrestashopTestOrderReturn')) {
+            $output .= $this->processTestWebhook(TipoPruebas::DEVOLUCION_PEDIDO);
         }
 
         return $output . $this->renderConfigurationForm();
@@ -151,6 +162,24 @@ class BridgePrestashop extends Module
         $handler->handleCustomerCreated($params);
     }
 
+    /**
+     * Hook disparado al solicitar una devolución de pedido desde la cuenta de cliente.
+     */
+    public function hookActionOrderReturn(array $params): void
+    {
+        $handler = new OrderReturnEventHandler();
+        $handler->handleOrderReturn($params);
+    }
+
+    /**
+     * Hook disparado tras crearse un registro de devolución de pedido en PrestaShop.
+     */
+    public function hookActionObjectOrderReturnAddAfter(array $params): void
+    {
+        $handler = new OrderReturnEventHandler();
+        $handler->handleOrderReturn($params);
+    }
+
     private function processConfiguration(): string
     {
         $url = trim((string) Tools::getValue(ModuleConfig::KEY_WEBHOOK_URL));
@@ -162,6 +191,8 @@ class BridgePrestashop extends Module
         $notifyStatus = (bool) Tools::getValue(ModuleConfig::KEY_NOTIFY_STATUS_CHANGE);
         $notifyCustomer = (bool) Tools::getValue(ModuleConfig::KEY_NOTIFY_CUSTOMER_REGISTRATION);
         $notifyCustomerMessage  = (bool) Tools::getValue(ModuleConfig::KEY_NOTIFY_CUSTOMER_MESSAGE);
+        $notifyCancellations = (bool) Tools::getValue(ModuleConfig::KEY_NOTIFY_CANCELLATIONS);
+        $notifyReturns = (bool) Tools::getValue(ModuleConfig::KEY_NOTIFY_RETURNS);
         $logRequests = (bool) Tools::getValue(ModuleConfig::KEY_LOG_REQUESTS);
 
         if ($enabled && (empty($url) || !filter_var($url, FILTER_VALIDATE_URL))) {
@@ -182,6 +213,8 @@ class BridgePrestashop extends Module
         Configuration::updateValue(ModuleConfig::KEY_NOTIFY_CUSTOMER_REGISTRATION, $notifyCustomer ? '1' : '0');
         Configuration::updateValue(ModuleConfig::KEY_LOG_REQUESTS, $logRequests ? '1' : '0');
         Configuration::updateValue(ModuleConfig::KEY_NOTIFY_CUSTOMER_MESSAGE, $notifyCustomerMessage ? '1' : '0');
+        Configuration::updateValue(ModuleConfig::KEY_NOTIFY_CANCELLATIONS, $notifyCancellations ? '1' : '0');
+        Configuration::updateValue(ModuleConfig::KEY_NOTIFY_RETURNS, $notifyReturns ? '1' : '0');
 
         return $this->displayConfirmation($this->l('Configuración guardada correctamente.'));
     }
@@ -238,6 +271,8 @@ class BridgePrestashop extends Module
             ModuleConfig::KEY_NOTIFY_STATUS_CHANGE => Configuration::get(ModuleConfig::KEY_NOTIFY_STATUS_CHANGE),
             ModuleConfig::KEY_NOTIFY_CUSTOMER_REGISTRATION => Configuration::get(ModuleConfig::KEY_NOTIFY_CUSTOMER_REGISTRATION),
             ModuleConfig::KEY_NOTIFY_CUSTOMER_MESSAGE => Configuration::get(ModuleConfig::KEY_NOTIFY_CUSTOMER_MESSAGE),
+            ModuleConfig::KEY_NOTIFY_CANCELLATIONS => Configuration::get(ModuleConfig::KEY_NOTIFY_CANCELLATIONS),
+            ModuleConfig::KEY_NOTIFY_RETURNS => Configuration::get(ModuleConfig::KEY_NOTIFY_RETURNS),
 
             ModuleConfig::KEY_LOG_REQUESTS => Configuration::get(ModuleConfig::KEY_LOG_REQUESTS),
         ];
@@ -348,6 +383,28 @@ class BridgePrestashop extends Module
                     ],
                     [
                         'type' => 'switch',
+                        'label' => $this->l('Notificar cancelaciones de pedidos'),
+                        'name' => ModuleConfig::KEY_NOTIFY_CANCELLATIONS,
+                        'is_bool' => true,
+                        'desc' => $this->l('Si se activa, enviará una notificación (order.cancelled) cuando un pedido pase al estado Cancelado.'),
+                        'values' => [
+                            ['id' => 'cancel_on', 'value' => 1, 'label' => $this->l('Sí')],
+                            ['id' => 'cancel_off', 'value' => 0, 'label' => $this->l('No')],
+                        ],
+                    ],
+                    [
+                        'type' => 'switch',
+                        'label' => $this->l('Notificar devoluciones de pedidos'),
+                        'name' => ModuleConfig::KEY_NOTIFY_RETURNS,
+                        'is_bool' => true,
+                        'desc' => $this->l('Si se activa, enviará una notificación (order_return.created) cuando un cliente solicite una devolución de mercancía.'),
+                        'values' => [
+                            ['id' => 'return_on', 'value' => 1, 'label' => $this->l('Sí')],
+                            ['id' => 'return_off', 'value' => 0, 'label' => $this->l('No')],
+                        ],
+                    ],
+                    [
+                        'type' => 'switch',
                         'label' => $this->l('Registrar logs en PrestaShop'),
                         'name' => ModuleConfig::KEY_LOG_REQUESTS,
                         'is_bool' => true,
@@ -405,6 +462,16 @@ class BridgePrestashop extends Module
                 <li>
                     <button type="submit" name="submitBridgePrestashopTestNewClientMessage" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
                         <i class="icon-envelope" style="margin-right: 8px; color: #8a6d3b;"></i> ' . $this->l('Notificar Mensaje Cliente') . ' <small class="text-muted" style="color: #999;">(customerMessage.created)</small>
+                    </button>
+                </li>
+                <li>
+                    <button type="submit" name="submitBridgePrestashopTestOrderCancelled" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
+                        <i class="icon-ban" style="margin-right: 8px; color: #d9534f;"></i> ' . $this->l('Notificar Cancelación Pedido') . ' <small class="text-muted" style="color: #999;">(order.cancelled)</small>
+                    </button>
+                </li>
+                <li>
+                    <button type="submit" name="submitBridgePrestashopTestOrderReturn" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
+                        <i class="icon-reply" style="margin-right: 8px; color: #e08f95;"></i> ' . $this->l('Notificar Devolución Pedido') . ' <small class="text-muted" style="color: #999;">(order_return.created)</small>
                     </button>
                 </li>
             </ul>

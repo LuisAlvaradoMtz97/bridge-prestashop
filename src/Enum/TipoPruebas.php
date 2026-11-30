@@ -26,6 +26,8 @@ enum TipoPruebas: string
 {
     case PEDIDO_NUEVO = 'pedido_nuevo';
     case PEDIDO_MODIFICADO = 'pedido_modificado';
+    case PEDIDO_CANCELADO = 'pedido_cancelado';
+    case DEVOLUCION_PEDIDO = 'devolucion_pedido';
     case CLIENTE_NUEVO = 'cliente_nuevo';
     case MENSAJE_CLIENTE = 'mensaje_cliente';
 
@@ -34,6 +36,8 @@ enum TipoPruebas: string
         return match ($this) {
             self::PEDIDO_NUEVO => 'Nuevo Pedido (order.created)',
             self::PEDIDO_MODIFICADO => 'Modificación de Pedido (order.status_updated)',
+            self::PEDIDO_CANCELADO => 'Cancelación de Pedido (order.cancelled)',
+            self::DEVOLUCION_PEDIDO => 'Devolución de Pedido (order_return.created)',
             self::CLIENTE_NUEVO => 'Nuevo Cliente (customer.created)',
             self::MENSAJE_CLIENTE => 'Mensaje de Cliente (customerMessage.created)',
         };
