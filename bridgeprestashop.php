@@ -33,6 +33,7 @@ spl_autoload_register(static function (string $class): void {
 });
 
 use BridgePrestashop\Config\ModuleConfig;
+use BridgePrestashop\Enum\TipoPruebas;
 use BridgePrestashop\Handler\CustomerEventHandler;
 use BridgePrestashop\Handler\CustomerMessageEventHandler;
 use BridgePrestashop\Handler\OrderEventHandler;
@@ -90,9 +91,21 @@ class BridgePrestashop extends Module
             $output .= $this->processConfiguration();
         }
 
-        // Procesar prueba de webhook
+        // Procesar pruebas de webhook
         if (Tools::isSubmit('submitBridgePrestashopTest')) {
-            $output .= $this->processTestWebhook();
+            $output .= $this->processTestWebhook(TipoPruebas::PEDIDO_NUEVO);
+        }
+
+        if (Tools::isSubmit('submitBridgePrestashopTestNotifyPedidoModificado')) {
+            $output .= $this->processTestWebhook(TipoPruebas::PEDIDO_MODIFICADO);
+        }
+
+        if (Tools::isSubmit('submitBridgePrestashopTestNewClient')) {
+            $output .= $this->processTestWebhook(TipoPruebas::CLIENTE_NUEVO);
+        }
+
+        if (Tools::isSubmit('submitBridgePrestashopTestNewClientMessage')) {
+            $output .= $this->processTestWebhook(TipoPruebas::MENSAJE_CLIENTE);
         }
 
         return $output . $this->renderConfigurationForm();
@@ -173,15 +186,16 @@ class BridgePrestashop extends Module
         return $this->displayConfirmation($this->l('Configuración guardada correctamente.'));
     }
 
-    private function processTestWebhook(): string
+    private function processTestWebhook(TipoPruebas $tipoPrueba): string
     {
         $sender = new WebhookSender();
-        $result = $sender->sendTest();
+        $result = $sender->sendTest($tipoPrueba);
 
         if ($result['success']) {
             return $this->displayConfirmation(
                 sprintf(
-                    $this->l('¡Prueba exitosa! El webhook respondió HTTP %d en %s ms.'),
+                    $this->l('¡Prueba exitosa [%s]! El webhook respondió HTTP %d en %s ms.'),
+                    $tipoPrueba->label(),
                     $result['http_code'],
                     $result['duration_ms']
                 )
@@ -190,7 +204,8 @@ class BridgePrestashop extends Module
 
         return $this->displayError(
             sprintf(
-                $this->l('Error en la prueba del webhook. Código HTTP: %d | Error: %s | Tiempo: %s ms'),
+                $this->l('Error en la prueba del webhook [%s]. Código HTTP: %d | Error: %s | Tiempo: %s ms'),
+                $tipoPrueba->label(),
                 $result['http_code'],
                 $result['error'] ?? 'Sin respuesta',
                 $result['duration_ms']
@@ -343,15 +358,6 @@ class BridgePrestashop extends Module
                         ],
                     ]
                 ],
-                'buttons' => [
-                    [
-                        'type' => 'submit',
-                        'title' => $this->l('Probar Webhook ahora'),
-                        'name' => 'submitBridgePrestashopTest',
-                        'icon' => 'process-icon-refresh',
-                        'class' => 'btn btn-info pull-left',
-                    ],
-                ],
                 'submit' => [
                     'title' => $this->l('Guardar configuración'),
                     'class' => 'btn btn-primary pull-right',
@@ -359,6 +365,83 @@ class BridgePrestashop extends Module
             ],
         ];
 
-        return $helper->generateForm([$fieldsForm]);
+        $formHtml = $helper->generateForm([$fieldsForm]);
+        $dropdownHtml = $this->renderTestDropdownHtml();
+
+        if (str_contains($formHtml, '<div class="panel-footer">')) {
+            return str_replace('<div class="panel-footer">', '<div class="panel-footer">' . $dropdownHtml, $formHtml);
+        }
+
+        return $formHtml . $dropdownHtml;
+    }
+
+    private function renderTestDropdownHtml(): string
+    {
+        return '
+        <div class="btn-group dropup pull-left bridge-test-dropdown" style="margin-right: 10px;">
+            <button type="button" class="btn btn-info dropdown-toggle" data-toggle="dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="padding: 6px 14px;">
+                <i class="process-icon-refresh icon-refresh"></i> 
+                <span>' . $this->l('Probar Webhook') . '</span> 
+                <span class="caret" style="margin-left: 5px;"></span>
+            </button>
+            <ul class="dropdown-menu" style="min-width: 300px; padding: 6px 0; margin-bottom: 5px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-radius: 4px;">
+                <li class="dropdown-header" style="padding: 6px 15px; font-weight: bold; color: #7a878e; text-transform: uppercase; font-size: 11px;">' . $this->l('Selecciona la prueba a ejecutar') . '</li>
+                <li class="divider" style="margin: 4px 0;"></li>
+                <li>
+                    <button type="submit" name="submitBridgePrestashopTest" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
+                        <i class="icon-shopping-cart" style="margin-right: 8px; color: #25b9d7;"></i> ' . $this->l('Notificar Nuevo Pedido') . ' <small class="text-muted" style="color: #999;">(order.created)</small>
+                    </button>
+                </li>
+                <li>
+                    <button type="submit" name="submitBridgePrestashopTestNotifyPedidoModificado" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
+                        <i class="icon-refresh" style="margin-right: 8px; color: #fbbb22;"></i> ' . $this->l('Notificar Modificación Pedido') . ' <small class="text-muted" style="color: #999;">(order.status_updated)</small>
+                    </button>
+                </li>
+                <li>
+                    <button type="submit" name="submitBridgePrestashopTestNewClient" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
+                        <i class="icon-user" style="margin-right: 8px; color: #72c279;"></i> ' . $this->l('Notificar Nuevo Cliente') . ' <small class="text-muted" style="color: #999;">(customer.created)</small>
+                    </button>
+                </li>
+                <li>
+                    <button type="submit" name="submitBridgePrestashopTestNewClientMessage" class="btn btn-link btn-block" style="text-align: left; width: 100%; color: #363a41; text-decoration: none; padding: 8px 16px; border: none; background: transparent; cursor: pointer;">
+                        <i class="icon-envelope" style="margin-right: 8px; color: #8a6d3b;"></i> ' . $this->l('Notificar Mensaje Cliente') . ' <small class="text-muted" style="color: #999;">(customerMessage.created)</small>
+                    </button>
+                </li>
+            </ul>
+        </div>
+        <style>
+            .bridge-test-dropdown .dropdown-menu > li > button:hover,
+            .bridge-test-dropdown .dropdown-menu > li > button:focus {
+                background-color: #f5f5f5 !important;
+                color: #25b9d7 !important;
+                text-decoration: none !important;
+            }
+            .panel-footer {
+                overflow: visible !important;
+            }
+        </style>
+        <script>
+            (function() {
+                function initBridgeDropdown() {
+                    var btn = document.querySelector(".bridge-test-dropdown .dropdown-toggle");
+                    var menu = document.querySelector(".bridge-test-dropdown .dropdown-menu");
+                    if (!btn || !menu) return;
+                    btn.addEventListener("click", function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        var isOpen = menu.style.display === "block";
+                        menu.style.display = isOpen ? "none" : "block";
+                    });
+                    document.addEventListener("click", function() {
+                        if (menu) menu.style.display = "none";
+                    });
+                }
+                if (document.readyState === "loading") {
+                    document.addEventListener("DOMContentLoaded", initBridgeDropdown);
+                } else {
+                    initBridgeDropdown();
+                }
+            })();
+        </script>';
     }
 }
