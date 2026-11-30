@@ -9,11 +9,15 @@ Módulo para **PrestaShop 9+** (compatible con PHP 8.1, 8.2 y 8.3) diseñado par
 * **Control granular de notificaciones:**
   * Switch independiente para habilitar o ignorar notificaciones de pedidos (`order.created`).
   * Switch independiente para habilitar o ignorar notificaciones de cambios de estado (`order.status_updated`).
+  * Switch independiente para habilitar o ignorar notificaciones de cancelaciones de pedidos (`order.cancelled`).
+  * Switch independiente para habilitar o ignorar notificaciones de devoluciones de pedidos (`order_return.created`).
   * Switch independiente para habilitar o ignorar notificaciones de nuevos clientes (`customer.created`).
   * Switch independiente para habilitar o ignorar notificaciones de mensajes de clientes (`customerMessage.created`).
 * **Disparo automático en tiempo real:**
   * `order.created`: Se ejecuta inmediatamente cuando el cliente confirma el pedido (`actionValidateOrder`), enriquecido con la clasificación completa del cliente (grupo por defecto, grupos asociados, tipo de cuenta particular o empresa B2B).
   * `order.status_updated`: Opcional, se ejecuta cuando el estado del pedido cambia en el Backoffice o por pasarelas de pago (`actionOrderStatusPostUpdate`).
+  * `order.cancelled`: Opcional, se ejecuta automáticamente cuando el estado del pedido pasa a *Cancelado* (`PS_OS_CANCELED`) vía `actionOrderStatusPostUpdate`.
+  * `order_return.created`: Opcional, se ejecuta cuando un cliente solicita la devolución de mercancía desde su cuenta de cliente (`actionOrderReturn` / `actionObjectOrderReturnAddAfter`). Incluye motivo, estado y lista detallada de artículos devueltos.
   * `customer.created`: Opcional, se ejecuta inmediatamente cuando un nuevo cliente se registra en la tienda (`actionCustomerAccountAdd`).
   * `customerMessage.created`: Opcional, se ejecuta inmediatamente cuando un cliente envía un mensaje directo referente a un pedido desde su cuenta (`actionObjectCustomerMessageAddAfter`). Omite automáticamente mensajes enviados por empleados desde el Backoffice.
 * **Seguridad de nivel empresarial:**
@@ -28,7 +32,7 @@ Módulo para **PrestaShop 9+** (compatible con PHP 8.1, 8.2 y 8.3) diseñado par
   * Clave Secreta / Token (con generador criptográfico aleatorio inicial).
   * Tiempo de espera (Timeout).
   * Verificación de certificados SSL.
-  * Botón **"Probar Webhook ahora"** para verificar conectividad con un clic desde el Backoffice sin tener que simular una compra real.
+  * Botón desplegable interactivo **"Probar Webhook"** en el pie del panel para verificar conectividad y esquema de cualquiera de los 6 eventos con datos simulados (mock) sin alterar la base de datos real.
 * **Logs integrados:**
   * Registro de envíos, códigos de estado HTTP y tiempos de respuesta visible en *Parámetros Avanzados > Registros / Logs*.
 
@@ -72,10 +76,12 @@ Una vez instalado, ingresa a la configuración del módulo:
 5. **Verificar certificado SSL:** Verificación TLS/SSL (mantener encendido en producción).
 6. **Notificar pedidos / órdenes:** Si está encendido, se envían eventos de pedidos (`order.created`). Si está apagado, se ignoran por completo.
 7. **Notificar también cambios de estado:** Si está encendido (y pedidos activo), se envían actualizaciones de estado (`order.status_updated`).
-8. **Notificar registro de nuevos clientes:** Si está encendido, se envían notificaciones de creación de cuentas (`customer.created`). Si está apagado, se ignoran por completo.
-9. **Notificar mensajes recibidos por clientes:** Si está encendido, se envían notificaciones cuando un cliente envía un mensaje relacionado con su pedido (`customerMessage.created`). Si está apagado, se ignoran por completo.
-10. **Registrar logs en PrestaShop:** Auditoría de respuestas y errores en *Parámetros Avanzados > Registros*.
-11. Haz clic en **"Probar Webhook ahora"** para verificar conectividad con un clic.
+8. **Notificar cancelaciones de pedidos:** Si está encendido, se notifica cuando un pedido pasa al estado Cancelado (`order.cancelled`).
+9. **Notificar devoluciones de pedidos:** Si está encendido, se notifica cuando un cliente solicita una devolución de mercancía (`order_return.created`).
+10. **Notificar registro de nuevos clientes:** Si está encendido, se envían notificaciones de creación de cuentas (`customer.created`). Si está apagado, se ignoran por completo.
+11. **Notificar mensajes recibidos por clientes:** Si está encendido, se envían notificaciones cuando un cliente envía un mensaje relacionado con su pedido (`customerMessage.created`). Si está apagado, se ignoran por completo.
+12. **Registrar logs en PrestaShop:** Auditoría de respuestas y errores en *Parámetros Avanzados > Registros*.
+13. Utiliza el botón desplegable **"Probar Webhook"** en el pie de página para simular cualquiera de los eventos en tiempo real.
 
 ---
 
@@ -87,7 +93,7 @@ Una vez instalado, ingresa a la configuración del módulo:
 | :--- | :--- | :--- |
 | `Content-Type` | Formato de la petición | `application/json` |
 | `User-Agent` | Identificador del cliente | `BridgePrestashop-Webhook/1.0` |
-| `X-Bridge-Event` | Tipo de evento | `order.created`, `order.status_updated`, `customer.created` o `customerMessage.created` |
+| `X-Bridge-Event` | Tipo de evento | `order.created`, `order.status_updated`, `order.cancelled`, `order_return.created`, `customer.created` o `customerMessage.created` |
 | `X-Bridge-Delivery` | UUID único de entrega (idempotencia) | `c56a4180-65aa-42ec-a945-5fd21dec0538` |
 | `X-Bridge-Timestamp` | Fecha y hora en ISO 8601 | `2026-10-18T23:30:00-06:00` |
 | `Authorization` | Token Bearer | `Bearer <tu_token_secreto>` |
@@ -389,6 +395,97 @@ Una vez instalado, ingresa a la configuración del módulo:
     "thread_id": 15,
     "shop_id": 1
   }
+}
+```
+
+---
+
+### Ejemplo de Payload JSON (`order.cancelled`)
+
+```json
+{
+  "event": "order.cancelled",
+  "event_id": "c56a4180-65aa-42ec-a945-5fd21dec0538",
+  "timestamp": "2026-11-30T10:00:00-06:00",
+  "shop": {
+    "id": 1,
+    "name": "Mi Tienda PrestaShop",
+    "url": "https://mitienda.com/"
+  },
+  "order": {
+    "id": 105,
+    "reference": "XJHDFPKO",
+    "status": {
+      "id": 6,
+      "name": "Cancelado"
+    },
+    "currency": {
+      "iso_code": "EUR",
+      "sign": "€"
+    },
+    "totals": {
+      "total_paid_tax_incl": 125.50,
+      "total_paid_tax_excl": 103.72
+    },
+    "payment_method": "Tarjeta de crédito",
+    "module": "ps_checkout",
+    "date_add": "2026-10-18 23:29:55",
+    "date_upd": "2026-11-30 10:00:00"
+  },
+  "customer": {
+    "id": 42,
+    "firstname": "Carlos",
+    "lastname": "Gómez",
+    "email": "carlos.gomez@example.com"
+  }
+}
+```
+
+---
+
+### Ejemplo de Payload JSON (`order_return.created`)
+
+```json
+{
+  "event": "order_return.created",
+  "event_id": "ret_12_1764493200",
+  "timestamp": "2026-11-30T10:15:00-06:00",
+  "shop": {
+    "id": 1,
+    "name": "Mi Tienda PrestaShop",
+    "url": "https://mitienda.com/"
+  },
+  "return": {
+    "id": 12,
+    "state": {
+      "id": 1,
+      "name": "Esperando confirmación"
+    },
+    "reason": "La talla solicitada no corresponde a las medidas indicadas en la tabla.",
+    "date_add": "2026-11-30 10:15:00",
+    "date_upd": "2026-11-30 10:15:00"
+  },
+  "order": {
+    "id": 105,
+    "reference": "XJHDFPKO",
+    "total_paid": 125.50,
+    "date_add": "2026-10-18 23:29:55"
+  },
+  "customer": {
+    "id": 42,
+    "firstname": "Carlos",
+    "lastname": "Gómez",
+    "email": "carlos.gomez@example.com"
+  },
+  "returned_items": [
+    {
+      "id_order_detail": 210,
+      "product_id": 15,
+      "product_attribute_id": 4,
+      "product_name": "Camiseta Deportiva - Talla L",
+      "product_quantity": 1
+    }
+  ]
 }
 ```
 

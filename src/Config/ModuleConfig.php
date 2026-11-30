@@ -23,6 +23,7 @@ if (!defined('_PS_VERSION_')) {
 }
 
 use Configuration;
+use Throwable;
 
 class ModuleConfig
 {
@@ -36,6 +37,8 @@ class ModuleConfig
     public const KEY_NOTIFY_CUSTOMER_REGISTRATION = 'BRIDGEPRESTASHOP_NOTIFY_CUSTOMER';
     public const KEY_LOG_REQUESTS = 'BRIDGEPRESTASHOP_LOG_REQUESTS';
     public const KEY_NOTIFY_CUSTOMER_MESSAGE = 'BRIDGEPRESTASHOP_NOTIFY_CUSTOMER_MESSAGE';
+    public const KEY_NOTIFY_CANCELLATIONS = 'BRIDGEPRESTASHOP_NOTIFY_CANCELLATIONS';
+    public const KEY_NOTIFY_RETURNS = 'BRIDGEPRESTASHOP_NOTIFY_RETURNS';
 
     public const DEFAULT_TIMEOUT = 5;
     public const DEFAULT_VERIFY_SSL = true;
@@ -45,6 +48,8 @@ class ModuleConfig
     public const DEFAULT_NOTIFY_CUSTOMER_REGISTRATION = true;
     public const DEFAULT_LOG_REQUESTS = true;
     public const DEFAULT_NOTIFY_CUSTOMER_MESSAGE = true;
+    public const DEFAULT_NOTIFY_CANCELLATIONS = true;
+    public const DEFAULT_NOTIFY_RETURNS = true;
 
     /**
      * Instala los valores por defecto en la configuración de PrestaShop.
@@ -60,7 +65,9 @@ class ModuleConfig
             && Configuration::updateValue(self::KEY_NOTIFY_STATUS_CHANGE, '1')
             && Configuration::updateValue(self::KEY_NOTIFY_CUSTOMER_REGISTRATION, '1')
             && Configuration::updateValue(self::KEY_LOG_REQUESTS, '1')
-            && Configuration::updateValue(self::KEY_NOTIFY_CUSTOMER_MESSAGE, '1');
+            && Configuration::updateValue(self::KEY_NOTIFY_CUSTOMER_MESSAGE, '1')
+            && Configuration::updateValue(self::KEY_NOTIFY_CANCELLATIONS, '1')
+            && Configuration::updateValue(self::KEY_NOTIFY_RETURNS, '1');
     }
 
     /**
@@ -79,6 +86,8 @@ class ModuleConfig
             self::KEY_NOTIFY_CUSTOMER_REGISTRATION,
             self::KEY_LOG_REQUESTS,
             self::KEY_NOTIFY_CUSTOMER_MESSAGE,
+            self::KEY_NOTIFY_CANCELLATIONS,
+            self::KEY_NOTIFY_RETURNS,
         ];
 
         $res = true;
@@ -152,6 +161,20 @@ class ModuleConfig
         return (bool) Configuration::get(self::KEY_NOTIFY_CUSTOMER_MESSAGE);
     }
 
+    public static function shouldNotifyCancellations(): bool
+    {
+        $val = Configuration::get(self::KEY_NOTIFY_CANCELLATIONS);
+
+        return $val === false ? self::DEFAULT_NOTIFY_CANCELLATIONS : (bool) $val;
+    }
+
+    public static function shouldNotifyReturns(): bool
+    {
+        $val = Configuration::get(self::KEY_NOTIFY_RETURNS);
+
+        return $val === false ? self::DEFAULT_NOTIFY_RETURNS : (bool) $val;
+    }
+
     /**
      * Genera un token secreto criptográficamente seguro por defecto.
      */
@@ -159,7 +182,7 @@ class ModuleConfig
     {
         try {
             return bin2hex(random_bytes($bytes));
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return md5(uniqid((string) mt_rand(), true));
         }
     }

@@ -188,8 +188,18 @@ class OrderPayload implements PayloadInterface
         }
 
         $isStatusUpdate = ($eventName === 'order.status_updated');
-        $statusId = $isStatusUpdate ? 3 : 2;
-        $statusName = $isStatusUpdate ? 'Enviado (Test)' : 'Pago aceptado (Test)';
+        $isCancelled = ($eventName === 'order.cancelled');
+
+        if ($isCancelled) {
+            $statusId = 6;
+            $statusName = 'Cancelado (Test)';
+        } elseif ($isStatusUpdate) {
+            $statusId = 3;
+            $statusName = 'Enviado (Test)';
+        } else {
+            $statusId = 2;
+            $statusName = 'Pago aceptado (Test)';
+        }
 
         $data = [
             'event' => $eventName,
