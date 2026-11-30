@@ -27,6 +27,8 @@ use Customer;
 use CustomerMessage;
 use CustomerThread;
 use Order;
+use Shop;
+use Throwable;
 use Validate;
 
 class CustomerMessagePayload implements PayloadInterface
@@ -102,6 +104,62 @@ class CustomerMessagePayload implements PayloadInterface
         return new self($data);
     }
 
+    public static function createTestPayload(string $eventName = 'customerMessage.created'): self
+    {
+        $idShop = (int) (Configuration::get('PS_SHOP_DEFAULT') ?: 1);
+        $shopName = (string) (Configuration::get('PS_SHOP_NAME') ?: 'PrestaShop');
+        $shopUrl = 'https://example.com/';
+
+        try {
+            $shop = new Shop($idShop);
+            if (!empty($shop->name)) {
+                $shopName = (string) $shop->name;
+            }
+            $baseUrl = (string) $shop->getBaseURL(true);
+            if (!empty($baseUrl)) {
+                $shopUrl = $baseUrl;
+            }
+        } catch (Throwable) {
+            // Fallback seguro a datos mock sin consultar entidades
+        }
+
+        $data = [
+            'event' => $eventName,
+            'event_id' => 'msg_test_' . time(),
+            'timestamp' => date('c'),
+            'shop' => [
+                'id' => $idShop,
+                'name' => $shopName,
+                'url' => $shopUrl,
+            ],
+            'message' => [
+                'id' => 99999,
+                'content' => 'Este es un mensaje de prueba emitido por el módulo Bridge PrestaShop.',
+                'date_add' => date('Y-m-d H:i:s'),
+                'ip_address' => '127.0.0.1',
+            ],
+            'customer' => [
+                'id' => 99999,
+                'firstname' => 'John',
+                'lastname' => 'Doe',
+                'email' => 'john.doe@example.com',
+            ],
+            'order' => [
+                'id' => 99999,
+                'reference' => 'TEST-ORDER-001',
+                'total_paid' => 99.99,
+                'date_add' => date('Y-m-d H:i:s'),
+                'current_state' => 2,
+            ],
+            'metadata' => [
+                'thread_id' => 99999,
+                'shop_id' => $idShop,
+            ],
+        ];
+
+        return new self($data);
+    }
+
     public function toArray(): array
     {
         return $this->data;
@@ -116,7 +174,7 @@ class CustomerMessagePayload implements PayloadInterface
 
     public function getEventName(): string
     {
-        return (string) ($this->data['event'] ?? 'customer.created');
+        return (string) ($this->data['event'] ?? 'customerMessage.created');
     }
 
     public function getEventId(): string

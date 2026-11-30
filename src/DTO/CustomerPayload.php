@@ -91,6 +91,62 @@ class CustomerPayload implements PayloadInterface
         return new self($data);
     }
 
+    public static function createTestPayload(string $eventName = 'customer.created'): self
+    {
+        $idShop = (int) (Configuration::get('PS_SHOP_DEFAULT') ?: 1);
+        $shopName = (string) (Configuration::get('PS_SHOP_NAME') ?: 'PrestaShop');
+        $shopUrl = 'https://example.com/';
+
+        try {
+            $shop = new Shop($idShop);
+            if (!empty($shop->name)) {
+                $shopName = (string) $shop->name;
+            }
+            $baseUrl = (string) $shop->getBaseURL(true);
+            if (!empty($baseUrl)) {
+                $shopUrl = $baseUrl;
+            }
+        } catch (Throwable) {
+            // Fallback seguro a datos mock sin consultar entidades
+        }
+
+        $data = [
+            'event' => $eventName,
+            'event_id' => self::generateUuidV4(),
+            'timestamp' => date('c'),
+            'shop' => [
+                'id' => $idShop,
+                'name' => $shopName,
+                'url' => $shopUrl,
+            ],
+            'customer' => [
+                'id' => 99999,
+                'id_gender' => 1,
+                'firstname' => 'John',
+                'lastname' => 'Doe',
+                'email' => 'john.doe@example.com',
+                'company' => 'Empresa Test',
+                'siret' => '12345678900012',
+                'ape' => '6201Z',
+                'website' => 'https://example.com',
+                'birthday' => '1990-01-01',
+                'newsletter' => true,
+                'optin' => false,
+                'active' => true,
+                'is_guest' => false,
+                'default_group' => [
+                    'id' => 3,
+                    'name' => 'Cliente',
+                ],
+                'groups' => [3],
+                'date_add' => date('Y-m-d H:i:s'),
+                'date_upd' => date('Y-m-d H:i:s'),
+            ],
+        ];
+
+        return new self($data);
+    }
+
     public function toArray(): array
     {
         return $this->data;
