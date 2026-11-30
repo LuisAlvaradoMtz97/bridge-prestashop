@@ -26,6 +26,7 @@ use BridgePrestashop\Config\ModuleConfig;
 use BridgePrestashop\DTO\CustomerMessagePayload;
 use BridgePrestashop\DTO\CustomerPayload;
 use BridgePrestashop\DTO\OrderPayload;
+use BridgePrestashop\DTO\OrderReturnPayload;
 use BridgePrestashop\DTO\PayloadInterface;
 use BridgePrestashop\Enum\TipoPruebas;
 use BridgePrestashop\Logger\BridgeLogger;
@@ -128,6 +129,8 @@ class WebhookSender
         $payload = match ($tipoPrueba) {
             TipoPruebas::PEDIDO_NUEVO => OrderPayload::createTestPayload('order.created'),
             TipoPruebas::PEDIDO_MODIFICADO => OrderPayload::createTestPayload('order.status_updated'),
+            TipoPruebas::PEDIDO_CANCELADO => OrderPayload::createTestPayload('order.cancelled'),
+            TipoPruebas::DEVOLUCION_PEDIDO => OrderReturnPayload::createTestPayload('order_return.created'),
             TipoPruebas::CLIENTE_NUEVO => CustomerPayload::createTestPayload('customer.created'),
             TipoPruebas::MENSAJE_CLIENTE => CustomerMessagePayload::createTestPayload('customerMessage.created'),
         };

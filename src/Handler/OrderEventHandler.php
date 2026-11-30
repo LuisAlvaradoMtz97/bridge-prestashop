@@ -26,6 +26,7 @@ use BridgePrestashop\Config\ModuleConfig;
 use BridgePrestashop\DTO\OrderPayload;
 use BridgePrestashop\HttpClient\WebhookSender;
 use BridgePrestashop\Logger\BridgeLogger;
+use Configuration;
 use Order;
 use Throwable;
 
@@ -67,7 +68,7 @@ class OrderEventHandler
      */
     public function handleOrderStatusUpdated(array $params): void
     {
-        if (!ModuleConfig::isEnabled() || !ModuleConfig::shouldNotifyOrders() || !ModuleConfig::shouldNotifyStatusChange()) {
+        if (!ModuleConfig::isEnabled()) {
             return;
         }
 
@@ -82,8 +83,22 @@ class OrderEventHandler
                 return;
             }
 
-            $payload = OrderPayload::fromOrder($order, 'order.status_updated');
-            $this->sender->send($payload, (int) $order->id);
+            $idCanceledState = (int) Configuration::get('PS_OS_CANCELED');
+            $isCancelled = ((int) $order->current_state === $idCanceledState);
+
+            // Si es cancelación y está habilitada la notificación de cancelaciones
+            if ($isCancelled && ModuleConfig::shouldNotifyCancellations()) {
+                $payload = OrderPayload::fromOrder($order, 'order.cancelled');
+                $this->sender->send($payload, (int) $order->id);
+
+                return;
+            }
+
+            // Notificación regular de cambio de estado
+            if (ModuleConfig::shouldNotifyOrders() && ModuleConfig::shouldNotifyStatusChange()) {
+                $payload = OrderPayload::fromOrder($order, 'order.status_updated');
+                $this->sender->send($payload, (int) $order->id);
+            }
         } catch (Throwable $e) {
             BridgeLogger::error('Excepción no controlada en handleOrderStatusUpdated: ' . $e->getMessage());
         }
