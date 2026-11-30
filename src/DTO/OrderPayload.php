@@ -168,28 +168,44 @@ class OrderPayload implements PayloadInterface
     }
 
     // Creacion de envio de datos pruebas
-    public static function createTestPayload(): self
+    public static function createTestPayload(string $eventName = 'order.created'): self
     {
         $idShop = (int) (Configuration::get('PS_SHOP_DEFAULT') ?: 1);
-        $shop = new Shop($idShop);
+        $shopName = (string) (Configuration::get('PS_SHOP_NAME') ?: 'PrestaShop');
+        $shopUrl = 'https://example.com/';
+
+        try {
+            $shop = new Shop($idShop);
+            if (!empty($shop->name)) {
+                $shopName = (string) $shop->name;
+            }
+            $baseUrl = (string) $shop->getBaseURL(true);
+            if (!empty($baseUrl)) {
+                $shopUrl = $baseUrl;
+            }
+        } catch (Throwable) {
+            // Fallback seguro a datos mock sin consultar entidades
+        }
+
+        $isStatusUpdate = ($eventName === 'order.status_updated');
+        $statusId = $isStatusUpdate ? 3 : 2;
+        $statusName = $isStatusUpdate ? 'Enviado (Test)' : 'Pago aceptado (Test)';
 
         $data = [
-            'event' => 'webhook.test',
+            'event' => $eventName,
             'event_id' => self::generateUuidV4(),
             'timestamp' => date('c'),
             'shop' => [
                 'id' => $idShop,
-                'name' => (string) ($shop->name ?: 'PrestaShop'),
-                'url' => (string) ($shop->getBaseURL(true) ?: 'https://example.com/'),
+                'name' => $shopName,
+                'url' => $shopUrl,
             ],
-            'message' => 'Este es un mensaje de prueba emitido por el módulo Bridge PrestaShop.',
-            'version' => '1.0.0',
-            'test_order' => [
+            'order' => [
                 'id' => 99999,
                 'reference' => 'TEST-ORDER-001',
                 'status' => [
-                    'id' => 2,
-                    'name' => 'Pago aceptado (Test)',
+                    'id' => $statusId,
+                    'name' => $statusName,
                 ],
                 'currency' => [
                     'iso_code' => 'USD',
@@ -198,8 +214,82 @@ class OrderPayload implements PayloadInterface
                 'totals' => [
                     'total_paid_tax_incl' => 99.99,
                     'total_paid_tax_excl' => 86.20,
+                    'total_products_tax_incl' => 89.99,
+                    'total_products_tax_excl' => 77.58,
+                    'total_shipping_tax_incl' => 10.00,
+                    'total_shipping_tax_excl' => 8.62,
+                    'total_discounts_tax_incl' => 0.00,
+                    'total_discounts_tax_excl' => 0.00,
+                    'total_wrapping_tax_incl' => 0.00,
+                    'total_wrapping_tax_excl' => 0.00,
                 ],
                 'payment_method' => 'Test Payment Gateway',
+                'module' => 'ps_wirepayment',
+                'date_add' => date('Y-m-d H:i:s'),
+                'date_upd' => date('Y-m-d H:i:s'),
+            ],
+            'customer' => [
+                'id' => 99999,
+                'firstname' => 'John',
+                'lastname' => 'Doe',
+                'email' => 'john.doe@example.com',
+                'company' => 'Empresa Test',
+                'siret' => '12345678900012',
+                'ape' => '6201Z',
+                'website' => 'https://example.com',
+                'is_guest' => false,
+                'default_group' => [
+                    'id' => 3,
+                    'name' => 'Cliente',
+                ],
+                'groups' => [3],
+            ],
+            'shipping_address' => [
+                'alias' => 'Mi Dirección',
+                'company' => 'Empresa Test',
+                'firstname' => 'John',
+                'lastname' => 'Doe',
+                'address1' => 'Av. de Prueba 123',
+                'address2' => '',
+                'postcode' => '28001',
+                'city' => 'Madrid',
+                'country' => 'España',
+                'country_iso' => 'ES',
+                'state' => 'Madrid',
+                'phone' => '123456789',
+                'phone_mobile' => '987654321',
+            ],
+            'invoice_address' => [
+                'alias' => 'Mi Dirección',
+                'company' => 'Empresa Test',
+                'firstname' => 'John',
+                'lastname' => 'Doe',
+                'address1' => 'Av. de Prueba 123',
+                'address2' => '',
+                'postcode' => '28001',
+                'city' => 'Madrid',
+                'country' => 'España',
+                'country_iso' => 'ES',
+                'state' => 'Madrid',
+                'phone' => '123456789',
+                'phone_mobile' => '987654321',
+            ],
+            'carrier' => [
+                'id' => 1,
+                'name' => 'Transportista Test',
+            ],
+            'items' => [
+                [
+                    'product_id' => 1,
+                    'product_attribute_id' => 0,
+                    'reference' => 'DEMO1',
+                    'name' => 'Producto de Prueba',
+                    'quantity' => 1,
+                    'unit_price_tax_incl' => 89.99,
+                    'unit_price_tax_excl' => 77.58,
+                    'total_price_tax_incl' => 89.99,
+                    'total_price_tax_excl' => 77.58,
+                ],
             ],
         ];
 

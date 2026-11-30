@@ -23,8 +23,11 @@ if (!defined('_PS_VERSION_')) {
 }
 
 use BridgePrestashop\Config\ModuleConfig;
+use BridgePrestashop\DTO\CustomerMessagePayload;
+use BridgePrestashop\DTO\CustomerPayload;
 use BridgePrestashop\DTO\OrderPayload;
 use BridgePrestashop\DTO\PayloadInterface;
+use BridgePrestashop\Enum\TipoPruebas;
 use BridgePrestashop\Logger\BridgeLogger;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\RequestOptions;
@@ -116,11 +119,19 @@ class WebhookSender
      * Usado exclusivamente desde el backoffice para mostrar el resultado al administrador.
      * No usa register_shutdown_function — necesitamos la respuesta de forma inmediata.
      *
+     * @param TipoPruebas $tipoPrueba Tipo de prueba a despachar
+     *
      * @return array{success: bool, http_code: int, response: string, error: ?string, duration_ms: float}
      */
-    public function sendTest(): array
+    public function sendTest(TipoPruebas $tipoPrueba = TipoPruebas::PEDIDO_NUEVO): array
     {
-        $payload = OrderPayload::createTestPayload();
+        $payload = match ($tipoPrueba) {
+            TipoPruebas::PEDIDO_NUEVO => OrderPayload::createTestPayload('order.created'),
+            TipoPruebas::PEDIDO_MODIFICADO => OrderPayload::createTestPayload('order.status_updated'),
+            TipoPruebas::CLIENTE_NUEVO => CustomerPayload::createTestPayload('customer.created'),
+            TipoPruebas::MENSAJE_CLIENTE => CustomerMessagePayload::createTestPayload('customerMessage.created'),
+        };
+
         return $this->sendSync($payload, null);
     }
 
